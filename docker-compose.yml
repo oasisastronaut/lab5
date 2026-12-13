@@ -1,0 +1,58 @@
+services:
+  primary:
+    image: mysql:8.0
+    container_name: lab5_primary
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3307:3306"
+    command:
+      - --server-id=1
+      - --character-set-server=utf8mb4
+      - --log-bin=binlog
+      - --binlog-expire-logs-seconds=604800
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --slow-query-log=ON
+      - --slow-query-log-file=/var/lib/mysql/slow.log
+      - --long-query-time=0.5
+      - --general-log=OFF
+      - --general-log-file=/var/lib/mysql/general.log
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d
+      - primary_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  replica:
+    image: mysql:8.0
+    container_name: lab5_replica
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3308:3306"
+    command:
+      - --server-id=2
+      - --character-set-server=utf8mb4
+      - --relay-log=relay
+      - --log-bin=binlog
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --report-host=replica
+    volumes:
+      - replica_data:/var/lib/mysql
+    depends_on:
+      primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  primary_data:
+  replica_data:
